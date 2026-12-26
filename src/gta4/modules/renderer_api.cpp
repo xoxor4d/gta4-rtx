@@ -4251,6 +4251,14 @@ namespace gta4
 		return peds::g_debug_hide_d3d9_peds && peds::g_ped_candidate;
 	}
 
+	/// LocalDentIV / BeamIV bend the hood and trunk in a vertex shader they swap in around the draw. The api mesh has no such
+	/// bend, so these draws stay on D3D9. They put their constants at c240-c244: c240.x hood and c242.x trunk amount, c241.w always 0.001.
+	static bool vehicle_draw_has_bent_panels(IDirect3DDevice9* dev)
+	{
+		float c[3][4] = {};
+		return SUCCEEDED(dev->GetVertexShaderConstantF(240u, &c[0][0], 3)) && c[1][3] == 0.001f && (c[0][0] > 0.0f || c[2][0] > 0.0f);
+	}
+
 	bool renderer_api::try_draw_vehicle(IDirect3DDevice9* dev, drawcall_mod_context& ctx, const D3DPRIMITIVETYPE type, const UINT prim_count, const bool overlay)
 	{
 		PROFILE_ZONE();
@@ -4258,6 +4266,12 @@ namespace gta4
 		const bool is_tyre = ctx.info.preset_index == GTA_VEHICLE_TIRE;
 		
 		if (!is_enabled() || !gs->api_vehicles_enabled.get_as<bool>() || (!g_is_rendering_vehicle && !is_tyre) || (is_tyre && vehicles::g_debug_tyres_on_d3d9)) {
+			return false;
+		}
+
+		if (!is_tyre && vehicle_draw_has_bent_panels(dev))
+		{
+			vehicles::count_vehicle_stat(vehicles::vehicle_stat::skips_rejected);
 			return false;
 		}
 
